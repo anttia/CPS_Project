@@ -17,7 +17,9 @@ ja näyttää:
 
 Kaavioiden aikavälin voi valita painikkeilla (2 min – 12 h). Pitkillä aikaväleillä
 näytetään 10 sekunnin jaksojen keskiarvot, ja tehokaaviossa vaalea alue näyttää
-jakson pienimmän ja suurimman tehon. Dashboard lataa käynnistyessään edellisten
+jakson pienimmän ja suurimman tehon. Tehokaaviossa on lisäksi liukuva keskiarvo, jonka
+ikkuna kasvaa aikavälin mukana (2 min: 10 s, 15 min: 1 min, 1 h: 5 min, 3 h: 15 min,
+12 h: 1 h), jotta tehon trendi erottuu PWM:n ja säädön aiheuttamasta vaihtelusta. Dashboard lataa käynnistyessään edellisten
 12 tunnin mittaukset kansion dashboard/mittaukset mittaus_*.csv-tiedostoista, joten
 historia säilyy, vaikka dashboard käynnistetään uudelleen.
 
@@ -76,6 +78,7 @@ LONG_S = 12 * 3600       # pitkä historia 10 s:n jaksoina
 BUCKET_S = 10            # pitkän historian jakson pituus
 RANGES = [("2 min", 120), ("15 min", 900), ("1 h", 3600), ("3 h", 3 * 3600), ("12 h", 12 * 3600)]
 TICK_STEP = {120: 20, 900: 120, 3600: 600, 3 * 3600: 1800, 12 * 3600: 7200}   # aika-akselin jako (s)
+MA_WINDOW = {120: 10, 900: 60, 3600: 300, 3 * 3600: 900, 12 * 3600: 3600}  # tehon liukuvan keskiarvon ikkuna (s)
 LONG_KEYS = ("t", "light", "bright", "pir", "pmean", "pmin", "pmax", "energy", "dur")
 ADC_MAX = 1023
 UPDATE_S = 2.0           # näkymän päivitysväli (--paivitys): koko kuvan piirto vie ~200 ms, joten
@@ -674,6 +677,41 @@ def with_gaps(xs, ys, max_gap):
     return out_x, out_y
 
 
+def moving_average(xs, ys, window, max_gap):
+    """Keskitetty liukuva keskiarvo: jokaisen pisteen arvo on ikkunan [x - window/2, x + window/2]
+    pisteiden keskiarvo. Ikkuna ei ulotu datan katkon yli (väli > max_gap), joten katkon
+    molemmin puolin keskiarvo lasketaan vain oman jakson pisteistä. None-arvot ohitetaan."""
+    out = [None] * len(ys)
+    start = 0
+    while start < len(xs):
+        end = start + 1          # jakso xs[start:end], jossa ei ole katkoa
+        while end < len(xs) and xs[end] - xs[end - 1] <= max_gap:
+            end += 1
+        sums, counts = [0.0], [0]   # kumulatiiviset summat jakson sisällä
+        for y in ys[start:end]:
+            sums.append(sums[-1] + (y if y is not None else 0.0))
+            counts.append(counts[-1] + (y is not None))
+        lo = hi = start
+        for i in range(start, end):
+            while xs[lo] < xs[i] - window / 2:
+                lo += 1
+            while hi < end and xs[hi] <= xs[i] + window / 2:
+                hi += 1
+            n = counts[hi - start] - counts[lo - start]
+            if ys[i] is not None and n:
+                out[i] = (sums[hi - start] - sums[lo - start]) / n
+        start = end
+    return out
+
+
+def fmt_window(seconds):
+    if seconds >= 3600:
+        return f"{seconds // 3600} h"
+    if seconds >= 60:
+        return f"{seconds // 60} min"
+    return f"{seconds} s"
+
+
 def fmt_num(value, decimals):
     return f"{value:.{decimals}f}"
 
@@ -776,13 +814,12 @@ def build_figure(state):
 
     # INA219: teho
     style_axis(ax_p)
-    (art["power_line"],) = ax_p.plot([], [], color=POWER_COLOR, linewidth=1.6,
-                                     label="mean power per 10 s")
+    (art["power_line"],) = ax_p.plot([], [], color=POWER_COLOR, linewidth=1.0, alpha=0.45)
+    (art["ma_line"],) = ax_p.plot([], [], color=POWER_COLOR, linewidth=2.2)
     ax_p.set_ylim(0, 1)
     ax_p.set_ylabel("strip power (W)", color=MUTED)
-    art["power_legend"] = ax_p.legend(
-        handles=[art["power_line"], Patch(color=POWER_COLOR, alpha=0.25, label="min–max")],
-        loc="upper right", facecolor=PANEL, edgecolor=GRID, labelcolor=TEXT, fontsize=8.5)
+    art["power_legend"] = None
+    art["power_legend_key"] = None
     art["power_stats"] = ax_p.text(0.01, 0.95, "", transform=ax_p.transAxes, va="top",
                                    fontsize=9.5, color=TEXT,
                                    bbox=dict(boxstyle="round,pad=0.3", facecolor=PANEL,
@@ -874,6 +911,23 @@ def sync_settings(state, snap, now):
         pass
 
 
+def update_power_legend(ax_p, art, buckets, window):
+    """Tehokaavion selite: tehdään uudelleen vain, kun aikaväli vaihtuu."""
+    key = (buckets, window)
+    if art["power_legend_key"] == key:
+        return
+    if art["power_legend"] is not None:
+        art["power_legend"].remove()
+    art["power_line"].set_label("mean per 10 s" if buckets else "measured (5/s)")
+    art["ma_line"].set_label(f"moving average {fmt_window(window)}")
+    handles = [art["power_line"], art["ma_line"]]
+    if buckets:
+        handles.append(Patch(color=POWER_COLOR, alpha=0.15, label="min–max per 10 s"))
+    art["power_legend"] = ax_p.legend(handles=handles, loc="upper right", facecolor=PANEL,
+                                      edgecolor=GRID, labelcolor=TEXT, fontsize=8.5)
+    art["power_legend_key"] = key
+
+
 def make_updater(state, ax, ax_b, ax_p, art):
     fills = {"motion": None, "band": None}
 
@@ -897,8 +951,11 @@ def make_updater(state, ax, ax_b, ax_p, art):
 
         # Teho: pitkillä aikaväleillä keskiarvo ja vaihteluväli
         to_w = lambda values: [None if p is None else p / 1000 for p in values]
-        x, pmean = with_gaps(rel, to_w(v["pmean"]), gap)
+        power_w = to_w(v["pmean"])
+        x, pmean = with_gaps(rel, power_w, gap)
         art["power_line"].set_data(x, pmean)
+        window = MA_WINDOW.get(span, max(10, span // 15))
+        art["ma_line"].set_data(*with_gaps(rel, moving_average(rel, power_w, window, gap), gap))
         for key, fill in fills.items():
             if fill is not None:
                 fill.remove()
@@ -906,8 +963,8 @@ def make_updater(state, ax, ax_b, ax_p, art):
         if v["buckets"]:
             _, lo = with_gaps(rel, to_w(v["pmin"]), gap)
             _, hi = with_gaps(rel, to_w(v["pmax"]), gap)
-            fills["band"] = ax_p.fill_between(x, lo, hi, color=POWER_COLOR, alpha=0.25, linewidth=0)
-        art["power_legend"].set_visible(v["buckets"])
+            fills["band"] = ax_p.fill_between(x, lo, hi, color=POWER_COLOR, alpha=0.15, linewidth=0)
+        update_power_legend(ax_p, art, v["buckets"], window)
         peaks = [p for p in (v["pmax"] if v["buckets"] else v["pmean"]) if p is not None]
         ax_p.set_ylim(0, max(1.0, max(peaks, default=0) / 1000 * 1.5))   # tilaa selitteille
         energy, dur = sum(v["energy"]), sum(v["dur"])

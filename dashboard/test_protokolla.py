@@ -37,3 +37,12 @@ d.process_line(old, "0,100,50,140,1,5000,100,500", log)        # vanha firmware 
 assert old.link["plain"] == 1 and old.latest["light"] == 100
 
 print("protokolla: ehjät, rikkoutuneet ja kadonneet rivit tunnistetaan oikein")
+
+# Tehon liukuva keskiarvo: keskitetty ikkuna, None ohitetaan, ei katkon yli
+xs = [0, 1, 2, 3, 4, 10, 11]                                    # katko 4 -> 10
+ys = [1.0, 3.0, None, 5.0, 7.0, 100.0, 200.0]
+ma = d.moving_average(xs, ys, window=2, max_gap=2)
+assert ma == [2.0, 2.0, None, 6.0, 6.0, 150.0, 150.0], ma
+assert d.moving_average([], [], 60, 2) == []
+assert d.fmt_window(10) == "10 s" and d.fmt_window(300) == "5 min" and d.fmt_window(3600) == "1 h"
+print("liukuva keskiarvo: ikkuna ja datan katkot käsitellään oikein")
