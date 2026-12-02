@@ -161,3 +161,17 @@ Ennen-viive on laskettu, koska vanhassa firmwaressa ei ole merkkipinniä: pollau
 | 1 | Lataa firmware ja käynnistä `python dashboard/dashboard.py` ilman valitsimia. Pysy PIR:n näkyvistä poissa ja käynnistä sekuntikello viimeisestä liikkeestä. | Status-rivillä lukee "Hold time: 60 s". Nauha muuttuu meripihkaksi noin 45 s:n kohdalla ja alkaa sammua 60 s:n kohdalla. |
 | 2 | Mittaa sammumisanimaation kesto. | Nauha on pimeä noin 75 s:n kohdalla (15 s ± 1 s animaation alusta). |
 | 3 | Palaa PIR:n eteen ja mittaa heräämisen kesto. | Valo leviää keskeltä reunoille ja säätö jatkuu noin 15 s:ssa ilman nykimistä. |
+
+
+---
+
+## 10 s:n animaatiot
+
+**Mitä muuttui:** herätys- ja sammumisanimaatio nopeutuivat 50 %: kesto on 10 s (aiemmin 15 s, `LAMP_ANIM_MS`). Dashboardin demotila käyttää samaa kestoa (`ANIM_S`).
+
+**Ilman laitetta (jo tehty):** `test_lamp_logic.c` menee läpi 10 s:n kestolla. Pehmeystestissä suurin muutos yhdessä LEDissä 20 ms:ssa on 8 promillea, mikä on alle 10 promillen rajan.
+
+| # | Askel | Hyväksytty, kun |
+| --- | --- | --- |
+| 1 | Lataa firmware ja käynnistä dashboard. Pysy PIR:n näkyvistä poissa, kunnes pitoaika (60 s) täyttyy. | Nauha alkaa sammua 60 s:n kohdalla ja on pimeä noin 70 s:n kohdalla (10 s ± 1 s). |
+| 2 | Palaa PIR:n eteen ja mittaa heräämisen kesto. | Valo leviää keskeltä reunoille ja säätö jatkuu noin 10 s:ssa ilman nykimistä. |
