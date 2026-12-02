@@ -44,7 +44,7 @@ Käyttö:
     python dashboard.py --port COM3     # tai portti käsin (Linux: /dev/ttyACM0)
     python dashboard.py --demo          # testidata ilman Arduinoa (3 h valmiina historiana)
     python dashboard.py --ei-historiaa  # älä lataa aiempia mittauksia
-    python dashboard.py --pitoaika 20   # lyhyt pitoaika testiin (oletus 180 s)
+    python dashboard.py --pitoaika 20   # lyhyt pitoaika testiin (oletus 60 s)
     python dashboard.py stop            # sulje käynnissä oleva dashboard (vapauttaa sarjaportin)
 
 Käynnissä oleva dashboard kuuntelee pysäytyskäskyä paikallisessa TCP-portissa
@@ -86,7 +86,7 @@ SEND_MIN_INTERVAL_S = 0.15   # liukusäätimen komentoja korkeintaan tällä vä
 RESEND_S = 1.0           # komento lähetetään uudelleen, jos Arduino ei ole ottanut sitä käyttöön
 DEFAULT_TARGET = 150     # tavoite valoanturin yksiköissä
 TARGET_MAX = 600         # liukusäätimen yläraja
-ANIM_S = 30.0            # animaation kesto (sama kuin firmwaren LAMP_ANIM_MS)
+ANIM_S = 15.0            # animaation kesto (sama kuin firmwaren LAMP_ANIM_MS)
 CONTROL_PORT = 47219     # paikallinen portti, josta dashboard ottaa vastaan "stop"-käskyn
 STOP_WAIT_S = 10         # kuinka kauan "stop" odottaa dashboardin sulkeutumista
 LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mittaukset")
@@ -141,7 +141,7 @@ class State:
         self._last_power_t = None
 
         self.desired = DEFAULT_TARGET  # liukusäätimen tavoite (valoanturin yksiköissä)
-        self.hold_s = 180            # pitoaika sekunteina
+        self.hold_s = 60             # pitoaika sekunteina
         self.warn_s = 15             # varoitusvärin kesto ennen sammumista (0 = ei varoitusta)
         self.ki = None               # säätimen kerroin; None = Arduinon oletus
         self.last_sent = None        # viimeksi lähetetty tavoite
@@ -539,7 +539,7 @@ class DemoSim:
     tavalla kuin Arduino."""
 
     def __init__(self, start):
-        self.target, self.hold = DEFAULT_TARGET, 180.0
+        self.target, self.hold = DEFAULT_TARGET, 60.0
         self.level, self.state, self.light = 0.0, 1, 60.0
         self.pir_until, self.last_motion, self.anim_start, self.anim_level = 0.0, start, 0.0, 0.0
         self.present, self.switch_at = True, start + random.uniform(600, 2400)
@@ -1078,8 +1078,8 @@ def main():
     parser.add_argument("--demo", action="store_true", help="simulated data without an Arduino")
     parser.add_argument("--warning", "--varoitus", dest="varoitus", type=int, default=15,
                         help="seconds of amber warning colour before the lamp turns off (0–600, 0 = none, default 15)")
-    parser.add_argument("--hold-time", "--pitoaika", dest="pitoaika", type=int, default=180,
-                        help="seconds without motion before the lamp turns off (1–3600, default 180)")
+    parser.add_argument("--hold-time", "--pitoaika", dest="pitoaika", type=int, default=60,
+                        help="seconds without motion before the lamp turns off (1–3600, default 60)")
     parser.add_argument("--refresh", "--paivitys", dest="paivitys", type=float, default=UPDATE_S,
                         help=f"view refresh interval in seconds (0.2–60, default {UPDATE_S:g})")
     parser.add_argument("--ki", type=int, help="controller gain 1–50 (default: the Arduino's own, 3)")

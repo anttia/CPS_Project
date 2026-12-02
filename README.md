@@ -1,6 +1,6 @@
 # CPS project: light-sensor-controlled lamp
 
-Final project for the Cyber-Physical Systems course. The lamp (an addressable LED strip) keeps the lighting of a workspace at a target level using a light sensor: the LED strip is the actuator, and a controller changes its brightness until the sensor reading reaches the target. When the motion sensor has not detected anyone for the hold time (default 3 min), the strip turns off with a 30-second animation: the LEDs fade smoothly from the edges towards the centre. When motion is detected again, the light spreads from the centre to the edges and brightens over 30 seconds, after which control resumes. If motion is detected in the middle of turning off, the strip starts brightening from where it was. The animation duration is the constant `LAMP_ANIM_MS` in `lamp_logic.h`. Measurement data is sent over USB to a dashboard on the PC.
+Final project for the Cyber-Physical Systems course. The lamp (an addressable LED strip) keeps the lighting of a workspace at a target level using a light sensor: the LED strip is the actuator, and a controller changes its brightness until the sensor reading reaches the target. When the motion sensor has not detected anyone for the hold time (default 60 s), the strip turns off with a 15-second animation: the LEDs fade smoothly from the edges towards the centre. When motion is detected again, the light spreads from the centre to the edges and brightens over 15 seconds, after which control resumes. If motion is detected in the middle of turning off, the strip starts brightening from where it was. The animation duration is the constant `LAMP_ANIM_MS` in `lamp_logic.h`. Measurement data is sent over USB to a dashboard on the PC.
 
 ## Demo
 
@@ -70,7 +70,7 @@ The slider at the bottom of the dashboard sets the **target in light sensor unit
 
 **Warning colour:** during the last 15 seconds of the hold time the strip turns amber as a sign that the lamp will soon switch off, and the colour continues through the turn-off animation. Motion brings white back immediately. The status line of the Lamp tab then shows a countdown ("Amber: off in 10 s"). The warning time can be changed with `--warning` (0 = no warning).
 
-The hold time, warning time and controller gain can be given at startup, e.g. `python dashboard.py --hold-time 60 --warning 15 --ki 3`. The old Finnish options (`--pitoaika`, `--paivitys`, `--ei-historiaa`) still work. A short hold time is handy for testing the animations.
+The hold time, warning time and controller gain can be given at startup, e.g. `python dashboard.py --hold-time 180 --warning 15 --ki 3`. The old Finnish options (`--pitoaika`, `--paivitys`, `--ei-historiaa`) still work. A short hold time is handy for testing the animations.
 
 ## Timing: Timer1 and interrupt
 

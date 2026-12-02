@@ -28,9 +28,9 @@ Kaikki validointityökalut ovat kansiossa `validointi/`. Jokaisella skriptillä 
 | --- | --- | --- |
 | 1 | Lataa PR:n firmware. Käynnistä dashboard ja seuraa sitä 2 min. | Data päivittyy tasaisesti (5 riviä/s), eikä punaista ilmoitusta tule. Tavoitteen liukusäädin muuttaa LEDien kirkkautta. |
 | 2 | Sulje dashboard. Aja `python validointi/validoi_ajoitus.py --kesto 600 --pitoaika 20`. Pysy ensin poissa PIR:n näkyvistä, kunnes nauha on sammunut, ja palaa sitten. Toista koko mittauksen ajan (noin 1 min jaksoissa). Tallenna tuloste nimellä `jalkeen.txt`. | `KAIKKI KRITEERIT TÄYTTYVÄT`: tikin taajuus 100 Hz ± 0,5 %, telemetria 5 riviä/s ± 2 %, 0 ohitettua tikkiä ja suurin viive alle 10 ms. |
-| 3 | Mittaa sekuntikellolla sammumisanimaation kesto (pitoaika on edelleen 20 s). | 30 s ± 1 s |
+| 3 | Mittaa sekuntikellolla sammumisanimaation kesto (pitoaika on edelleen 20 s). | 15 s ± 1 s |
 | 4 | Mittaa D8:n taajuus yleismittarin Hz-asteikolla tai oskilloskoopilla (maa GND:hen). | 50,0 Hz ± 0,5 %. Skoopilla jakso on 20 ms ja pulssisuhde 50 %. |
-| 5 | Paina Unon reset-nappia, jolloin pitoaika palaa 180 s:iin. | – |
+| 5 | Paina Unon reset-nappia, jolloin pitoaika palaa oletukseen 60 s. | – |
 
 Skripti tallentaa raakalokin tiedostoon `validointi_ajoitus_<pvm>.log`. Lokin voi analysoida uudelleen komennolla `--tiedosto`.
 
@@ -41,7 +41,7 @@ Skripti tallentaa raakalokin tiedostoon `validointi_ajoitus_<pvm>.log`. Lokin vo
 | Mittari | Ennen (`main`, millis) | Jälkeen (PR #1) | Miksi sillä on väliä laitteelle |
 | --- | --- | --- | --- |
 | Telemetrian välin hajonta ja suurin väli (`vali_hajonta_ms`, `vali_max_ms`), animaatiot mukana | *mitataan* | *mitataan* | Kun pääsilmukka ei jää jumiin animaation laskentaan, mittaukset ja säätö tapahtuvat ajallaan. Ennuste: vanhassa firmwaressa animaation aikana yksi kehys ja telemetrian keskiarvo laskettiin kumpikin LED kerrallaan, eli 78 kertaa raskas laskenta, joten välit venyvät. |
-| Animaation kesto sekuntikellolla | *mitataan* | *mitataan* | Animaation pitää kestää suunnitellut 30 s, eikä sen pidä nykiä. |
+| Animaation kesto sekuntikellolla | *mitataan* | *mitataan* | Animaation pitää kestää suunnitellut 15 s, eikä sen pidä nykiä. |
 | Suoritinkuorma säätötilassa ja animaatiossa | ei mitattavissa | *mitataan* (simavr: ~4 % / enintään 36 %) | Uusi mittari. Vapaa osuus (~96 %) on se aika, jonka seuraava konsepti (unitilat) voi nukkua. |
 | Ohitetut tikit animaation aikana | – | 0 (simavr) | |
 
@@ -142,8 +142,22 @@ Ennen-viive on laskettu, koska vanhassa firmwaressa ei ole merkkipinniä: pollau
 | --- | --- | --- |
 | 1 | Käynnistä `python dashboard/dashboard.py --hold-time 60 --warning 15` ja pysy PIR:n näkyvistä poissa. | Noin 45 s viimeisestä liikkeestä nauha vaihtuu meripihkaksi, ja tilarivillä näkyy "Amber: off in … s". |
 | 2 | Liiku PIR:n edessä varoituksen aikana. | Nauha palaa valkoiseksi heti, ja lähtölaskenta katoaa. |
-| 3 | Pysy poissa, kunnes pitoaika täyttyy. | Sammumisanimaatio on meripihkan värinen, ja nauha sammuu noin 30 s:ssa. |
+| 3 | Pysy poissa, kunnes pitoaika täyttyy. | Sammumisanimaatio on meripihkan värinen, ja nauha sammuu noin 15 s:ssa. |
 | 4 | Palaa sammumisen aikana. | Herääminen on valkoinen ilman välähdystä. |
 
 **Huomio säädöstä:** meripihka valaisee anturia vähemmän kuin valkoinen, joten säädin nostaa varoituksen aikana kirkkautta pitääkseen valotason tavoitteessa. Kun valkoinen palaa, kirkkaus laskee takaisin muutamassa sekunnissa. Tämä on suljetun säädön odotettu käytös, ei virhe.
 
+
+---
+
+## Oletuspitoaika 60 s ja 15 s:n animaatiot
+
+**Mitä muuttui:** oletuspitoaika on 60 s (aiemmin 180 s) sekä firmwaressa (`lamp_init`) että dashboardissa (`--hold-time`), ja herätys- ja sammumisanimaatio kestävät 15 s (aiemmin 30 s, `LAMP_ANIM_MS`). Dashboardin demotila käyttää samoja arvoja.
+
+**Ilman laitetta (jo tehty):** `test_lamp_logic.c` käyttää `LAMP_ANIM_MS`-vakiota, joten pito- ja animaatiotestit tarkistavat uuden 15 s:n keston.
+
+| # | Askel | Hyväksytty, kun |
+| --- | --- | --- |
+| 1 | Lataa firmware ja käynnistä `python dashboard/dashboard.py` ilman valitsimia. Pysy PIR:n näkyvistä poissa ja käynnistä sekuntikello viimeisestä liikkeestä. | Status-rivillä lukee "Hold time: 60 s". Nauha muuttuu meripihkaksi noin 45 s:n kohdalla ja alkaa sammua 60 s:n kohdalla. |
+| 2 | Mittaa sammumisanimaation kesto. | Nauha on pimeä noin 75 s:n kohdalla (15 s ± 1 s animaation alusta). |
+| 3 | Palaa PIR:n eteen ja mittaa heräämisen kesto. | Valo leviää keskeltä reunoille ja säätö jatkuu noin 15 s:ssa ilman nykimistä. |

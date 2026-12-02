@@ -13,9 +13,9 @@
  *   - säätö pitää valoanturin lukeman tavoitteessa: LED-nauha on toimilaite
  *   - pitoajan viimeiset 15 s (komento W) nauha on meripihkan värinen merkkinä siitä,
  *     että lamppu sammuu pian; liike palauttaa valkoisen heti
- *   - kun liikettä ei ole havaittu pitoaikaan (oletus 3 min), nauha sammuu 30 s:n
+ *   - kun liikettä ei ole havaittu pitoaikaan (oletus 60 s), nauha sammuu 15 s:n
  *     animaatiolla: LEDit himmenevät reunoilta kohti keskikohtaa
- *   - kun liike havaitaan uudelleen, valo leviää keskeltä reunoille ja kirkastuu 30 s:ssa,
+ *   - kun liike havaitaan uudelleen, valo leviää keskeltä reunoille ja kirkastuu 15 s:ssa,
  *     minkä jälkeen säätö jatkuu
  *
  * PIR luetaan pin change -keskeytyksellä (D2 = PCINT18): liikkeen alku käsitellään
