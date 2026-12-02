@@ -59,16 +59,18 @@ The white wire (NC) of the Grove cables is left unconnected. Set the PIR jumper 
    python dashboard.py --demo       # test data without an Arduino (3 h of ready-made history)
    python dashboard.py stop         # close a running dashboard from another terminal
    pythonw dashboard.py             # Windows: start without a console window
-   python dashboard.py --paivitys 5 # view refresh interval in seconds (default 2; data is still recorded 5 times per second)
+   python dashboard.py --refresh 5  # view refresh interval in seconds (default 2; data is still recorded 5 times per second)
    ```
    `stop` sends a command to the running dashboard through the local TCP port 47219 and waits until it has closed. After that the serial port is free, for example for uploading firmware.
    Close the Arduino IDE Serial Monitor before starting the dashboard: the same port cannot be open in two programs. If the port is busy, missing or data stops arriving, the dashboard shows a red notice and reconnects automatically when the port becomes free.
 
-The dashboard has two tabs. **Lamppu** (lamp) shows the light level, target, LED brightness, motion and power. **Järjestelmä** (system) shows the firmware's own timing metrics: CPU load and the maximum delay from tick to work as a function of time (10 min), skipped ticks, PIR latency (when the firmware measures it), telemetry rate, firmware version and INA219 status. The dashboard turns the metrics on with the command `D,1` at the start of every connection. Old firmware does not send them, and the tab says so. The official proof of timing is still `validointi/validoi_ajoitus.py` (see [VALIDOINTI.md](VALIDOINTI.md)).
+The dashboard user interface is in English. It has two tabs. **Lamp** shows the light level, target, LED brightness, motion and power. **System** shows the firmware's own timing metrics: CPU load and the maximum delay from tick to work as a function of time (10 min), skipped ticks, PIR latency (when the firmware measures it), telemetry rate, serial link quality, firmware version and INA219 status. The dashboard turns the metrics on with the command `D,1` at the start of every connection. Old firmware does not send them, and the tab says so. The official proof of timing is still `validointi/validoi_ajoitus.py` (see [VALIDOINTI.md](VALIDOINTI.md)).
 
-The slider at the bottom of the dashboard sets the **target in light sensor units** (green dashed line), and the Arduino adjusts the LED strip brightness (purple curve) so that the sensor reading stays at the target. The "Use current reading" button sets the target to the sensor's current reading. The dashboard sends the target and hold time at the start of every connection, and again if the target reported by the Arduino does not match the slider. "100 %" is the highest brightness that the firmware's current budget `CURRENT_LIMIT_MA` allows for white.
+The slider at the bottom of the dashboard sets the **target in light sensor units** (green dashed line), and the Arduino adjusts the LED strip brightness (purple curve) so that the sensor reading stays at the target. The "Use current reading" button sets the target to the sensor's current reading. The dashboard sends the target, hold time and warning time at the start of every connection, and again if the target reported by the Arduino does not match the slider. "100 %" is the highest brightness that the firmware's current budget `CURRENT_LIMIT_MA` allows for white.
 
-The hold time and the controller gain can be given at startup, e.g. `python dashboard.py --pitoaika 20 --ki 3`. A short hold time is handy for testing the animations.
+**Warning colour:** during the last 15 seconds of the hold time the strip turns amber as a sign that the lamp will soon switch off, and the colour continues through the turn-off animation. Motion brings white back immediately. The status line of the Lamp tab then shows a countdown ("Amber: off in 10 s"). The warning time can be changed with `--warning` (0 = no warning).
+
+The hold time, warning time and controller gain can be given at startup, e.g. `python dashboard.py --hold-time 60 --warning 15 --ki 3`. The old Finnish options (`--pitoaika`, `--paivitys`, `--ei-historiaa`) still work. A short hold time is handy for testing the animations.
 
 ## Timing: Timer1 and interrupt
 
@@ -119,19 +121,22 @@ The lamp logic (`lamp_logic.h`) can be tested on a PC without an Arduino in a si
 ```
 cd firmware/luxlamppu/test
 gcc -std=c99 -Wall -Wextra -I.. test_lamp_logic.c -lm -o test && ./test
+gcc -std=c99 -Wall -Wextra -I.. test_protocol.c -o test_protocol && ./test_protocol
 ```
+
+Protocol test on the dashboard side: `python dashboard/test_protokolla.py`.
 
 The test checks that control settles at the target without oscillating for different lamp gains, recovers from an unreachable target (anti-windup), turns the lamp off in a bright room, and that the hold time and animations work at the right times.
 
 The dashboard saves all received data in the folder `dashboard/mittaukset/`, in the file `mittaus_<date>.csv` (`demo_<date>.csv` in demo mode). The folder is created automatically and is not added to Git.
 
-**Time range:** the time range of the plots can be selected with the buttons 2 min, 15 min, 1 h, 3 h or 12 h. At 1 hour and longer, the plots show 10-second averages, and the light area of the power plot shows the minimum and maximum power in each interval. The corner of the power plot shows the mean power, maximum power and energy over the visible range. At startup, the dashboard loads the last 12 hours of measurements from the `mittaus_*.csv` files in `dashboard/mittaukset/`, so the history survives a restart (`--ei-historiaa` skips loading). Gaps in the measurements show as gaps in the curves.
+**Time range:** the time range of the plots can be selected with the buttons 2 min, 15 min, 1 h, 3 h or 12 h. At 1 hour and longer, the plots show 10-second averages, and the light area of the power plot shows the minimum and maximum power in each interval. The corner of the power plot shows the mean power, maximum power and energy over the visible range. At startup, the dashboard loads the last 12 hours of measurements from the `mittaus_*.csv` files in `dashboard/mittaukset/`, so the history survives a restart (`--no-history` skips loading). Gaps in the measurements show as gaps in the curves.
 
 ## Message format
 
 The serial port speed is 9600 baud (8N1).
 
-**Arduino → PC**, five times per second: `pir,valo,kirkkaus,tavoite,tila,jannite_mV,virta_mA,teho_mW`, for example `1,150,42,150,1,4987,412,2050`.
+**Arduino → PC**, five times per second: `pir,valo,kirkkaus,tavoite,tila,jannite_mV,virta_mA,teho_mW,numero*HH`, for example `1,150,42,150,1,4987,412,2050,17*32`.
 
 - `pir`: 1 when motion is detected, otherwise 0
 - `valo`: filtered light sensor ADC reading 0–1023
@@ -139,6 +144,10 @@ The serial port speed is 9600 baud (8N1).
 - `tavoite`: control target in light sensor units
 - `tila`: 0 = off, 1 = control, 2 = turn-off animation, 3 = wake-up animation
 - `jannite_mV`, `virta_mA`, `teho_mW`: strip supply measured by the INA219; -1 if the INA219 does not respond
+- `numero`: line sequence number 0–255, increments on every line and wraps around
+- `*HH`: checksum as two hex digits, the XOR of all bytes before `*`, as in GPS NMEA sentences (`firmware/luxlamppu/protocol.h`)
+
+The dashboard rejects a line whose checksum does not match and counts lost lines from gaps in the sequence numbers. Both are shown on the System tab ("Serial link"). XOR detects every single-bit error, but not the same bit flipped in two different bytes: that is enough for a USB serial link, where errors are rare, but it does not replace a CRC on a noisy line.
 
 The dashboard also understands the old formats `pir,valo` and `pir,valo,kirkkaus,jannite_mV,virta_mA,teho_mW`.
 
@@ -147,4 +156,5 @@ The dashboard also understands the old formats `pir,valo` and `pir,valo,kirkkaus
 - `T,<0-1023>`: target in light sensor units
 - `H,<1-3600>`: hold time in seconds
 - `K,<1-50>`: controller gain (per mille of brightness per ADC unit per 100 ms step)
-- `D,<0|1>`: timing validation line off/on. When on, the Arduino sends once per second the line `#diag,tikit,ohitetut,suurin_viive_us,kuorma_promillea` (ticks, skipped, max delay in µs, load in per mille), which the dashboard shows on the Järjestelmä tab (see [VALIDOINTI.md](VALIDOINTI.md)). The dashboard also understands two extra fields `pir_liikkeet,pir_viive_max_us` (PIR motion count, max PIR latency in µs) when the firmware measures PIR latency.
+- `W,<0-600>`: duration of the amber warning colour in seconds before switch-off (0 = no warning, default 15)
+- `D,<0|1>`: timing validation line off/on. When on, the Arduino sends once per second the line `#diag,tikit,ohitetut,suurin_viive_us,kuorma_promillea` (ticks, skipped, max delay in µs, load in per mille), which the dashboard shows on the System tab (see [VALIDOINTI.md](VALIDOINTI.md)). The dashboard also understands two extra fields `pir_liikkeet,pir_viive_max_us` (PIR motion count, max PIR latency in µs) when the firmware measures PIR latency.
