@@ -15,7 +15,7 @@
  * meripihkan väriseksi merkiksi siitä, että lamppu sammuu pian. Väri jatkuu
  * sammumisanimaation ajan, ja liike palauttaa valkoisen heti.
  *
- * Animaatiot (30 s): heräämisessä valo leviää nauhan keskeltä reunoille ja jokainen
+ * Animaatiot (15 s): heräämisessä valo leviää nauhan keskeltä reunoille ja jokainen
  * LED kirkastuu pehmeästi, kun valon etureuna ohittaa sen. Sammuminen on sama
  * käänteisenä: LEDit himmenevät reunoilta alkaen, ja keskikohta sammuu viimeisenä.
  * Jos liike havaitaan kesken sammumisen, herääminen jatkuu samasta kohdasta, joten
@@ -29,7 +29,7 @@
 enum { LAMP_OFF = 0, LAMP_ON = 1, LAMP_GOODBYE = 2, LAMP_WELCOME = 3 };
 
 #define LAMP_DEADBAND     3       // säädin ei reagoi tätä pienempään virheeseen (ADC-yksikköä)
-#define LAMP_ANIM_MS      30000UL // animaation kesto (herääminen ja sammuminen)
+#define LAMP_ANIM_MS      15000UL // animaation kesto (herääminen ja sammuminen)
 #define LAMP_ANIM_MIN_PM  300     // herääminen vähintään 30 %:n kirkkauteen
 #define LAMP_ANIM_EDGE_PM 400     // valon etureunan leveys promilleina nauhan puolikkaasta:
                                   // kuinka pitkällä matkalla LED kirkastuu nollasta täyteen
@@ -50,7 +50,7 @@ typedef struct {
 static inline void lamp_init(Lamp *l, uint32_t now) {
     l->state = LAMP_ON;
     l->target = 150;
-    l->hold_ms = 180000UL;
+    l->hold_ms = 60000UL;
     l->warn_ms = 15000UL;
     l->ki = 3;
     l->level_pm = 0;
@@ -154,8 +154,8 @@ static inline void lamp_step(Lamp *l, uint32_t now, uint8_t pir, uint16_t light_
    Animaatiossa valon etureuna kulkee keskeltä reunojen yli. LED alkaa kirkastua,
    kun etureuna saavuttaa sen, ja on täysin kirkas, kun etureuna on edennyt
    LAMP_ANIM_EDGE_PM:n verran pidemmälle. Kirkastuminen on neliöllinen, jotta se
-   näyttää silmälle tasaiselta. 30 s:n animaatiossa keskimmäinen LED kirkastuu
-   noin 9 s:ssa ja valo saavuttaa reunat noin 21 s:n kohdalla. */
+   näyttää silmälle tasaiselta. 15 s:n animaatiossa keskimmäinen LED kirkastuu
+   noin 4,5 s:ssa ja valo saavuttaa reunat noin 10,5 s:n kohdalla. */
 static inline int16_t lamp_led_at(const Lamp *l, int32_t reach, uint16_t i, uint16_t n) {
     int32_t d = 2 * (int32_t)i - (int32_t)(n - 1);          // etäisyys keskeltä × 2
     if (d < 0) d = -d;
