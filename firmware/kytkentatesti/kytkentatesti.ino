@@ -20,7 +20,7 @@
  *   ledit        jokainen LED syttyy yksin: löytää kohdan, jossa data katkeaa
  *   resistanssi  syöttöjohtojen ja liitosten resistanssi kuormalla
  *   valoanturi   A0 ei kellu, ja anturi näkee nauhan valon
- *   pir          PIR reagoi liikkeeseen (vaatii käden heilutuksen)
+ *   pir          D2 käy ylhäällä 30 s:n aikana (heiluta kättä PIR:n edessä)
  * Tila on OK, VIKA, VAROITUS tai OHI (ohitettu, koska edellinen testi epäonnistui).
  * Lopuksi rivi  VALMIS,<ok>,<vika>,<varoitus>,<ohi>. Komento R ajaa testit uudelleen.
  *
@@ -36,7 +36,7 @@
 #define DATA_LEDS       5       // datatestissä näin monta ensimmäistä LEDiä täysin valkoisena
 #define LIGHT_LEVEL     60      // valkoisen taso (0–255) valoanturin testissä
 #define MA_PER_LED      55      // yhden LEDin virta täysin valkoisena (mitattu 50–64 mA, 5,1 V)
-#define PIR_WAIT_MS     20000UL // kuinka kauan PIR-testi odottaa liikettä
+#define PIR_WAIT_MS     30000UL // kuinka kauan PIR-testi odottaa liikettä
 
 // Arduino IDE kirjoittaa funktioiden esittelyt ensimmäisen funktion eteen, joten
 // paluutyyppinä käytetty rakenne määritellään ennen kaikkia funktioita.
@@ -411,23 +411,31 @@ static void test_pir(void) {
     DDRD &= ~(1 << PD2);
     PORTD &= ~(1 << PD2);                          // kuten luxlampussa: ei ylösvetoa
     PF("KYSY,pir,"); Serial.println(PIR_WAIT_MS / 1000);
-    uint8_t prev = (PIND & (1 << PD2)) ? 1 : 0;
-    bool start_high = prev, saw_low = !prev, rose = false;
-    uint32_t t0 = millis();
+    // PIR toimii, jos D2 käy ylhäällä missä vaiheessa tahansa. Jos ihminen on jo anturin
+    // edessä, D2 on ylhäällä heti alussa ja voi laskea ilman uutta nousua; sekin on toimiva
+    // anturi (aiempi versio raportoi sen virheellisesti viaksi).
+    bool start_high = PIND & (1 << PD2);
+    bool saw_low = !start_high, rose = false;
+    uint8_t prev = start_high;
+    uint32_t t0 = millis(), t_rise = 0;
     while (millis() - t0 < PIR_WAIT_MS) {
         uint8_t now = (PIND & (1 << PD2)) ? 1 : 0;
         if (!now) saw_low = true;
-        if (now && !prev) { rose = true; break; }
+        if (now && !prev) { rose = true; t_rise = millis() - t0; break; }
+        if (start_high && saw_low) break;          // ylhäällä alussa ja laski: anturi toimii
         prev = now;
         delay(5);
     }
     if (rose) {
-        OK("pir"); PF("liike havaittu "); P((millis() - t0) / 1000.0, 1); PF(" s:n kohdalla");
-    } else if (start_high && !saw_low) {
+        OK("pir"); PF("liike havaittu "); P(t_rise / 1000.0, 1); PF(" s:n kohdalla");
+    } else if (start_high && saw_low) {
+        OK("pir"); PF("D2 oli ylhäällä testin alussa (liike havaittu jo ennen pyyntöä) ja laski sitten");
+    } else if (start_high) {
         WARN("pir"); PF("D2 pysyi ylhäällä koko ajan: anturi näkee jatkuvaa liikettä, tai SIG on oikosulussa 5V:hen");
     } else {
-        FAIL("pir"); PF("D2 pysyi alhaalla: PIR ei reagoinut. Tarkista SIG (keltainen) -> D2, VCC ja GND. "
-                       "Anturi tarvitsee virran kytkemisen jälkeen noin 30 s lämpenemisaikaa");
+        FAIL("pir"); PF("D2 ei noussut kertaakaan "); P(PIR_WAIT_MS / 1000);
+        PF(" s:n aikana. Jos heilutit kättä anturin edessä, tarkista SIG (keltainen) -> D2, VCC ja GND. "
+           "Anturi tarvitsee virran kytkemisen jälkeen noin 30 s lämpenemisaikaa");
     }
     END();
 }
