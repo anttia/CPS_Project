@@ -52,7 +52,7 @@ After rewiring, run `python kytkentatesti.py` (Windows and Linux; needs pyserial
 | Voltage stability | voltage does not drop out during 2 s | loose wire or breadboard contact on the supply side |
 | Strip in circuit | the dark strip draws idle current (about 1 mA per LED) | strip GND or +5V not connected, VIN+/VIN− swapped (negative current) |
 | Strip data (D6) | lighting all LEDs raises the current as expected | DIN not on D6, wrong end of the strip, no common GND |
-| Whole strip | the last LED lights up | data stops at a broken LED, `NUM_LEDS` too large |
+| LEDs one by one | each LED lights up on its own (current rises) | the LED where the data stops: broken LED, solder joint or cracked strip; `NUM_LEDS` too large |
 | Supply resistance | voltage drop per ampere under load | thin jumpers or breadboard rails between the supply and the strip |
 | Light sensor (A0) | A0 is not floating, and the reading rises when the strip lights up | SIG not on A0, sensor not facing the strip |
 | PIR (D2) | a rising edge on D2 within 20 s | SIG not on D2, PIR still warming up |

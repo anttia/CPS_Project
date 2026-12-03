@@ -38,7 +38,7 @@ NAMES = {
     "vakaus": "Jännitteen vakaus",
     "lepovirta": "Nauha virtapiirissä",
     "data": "Nauhan data (D6)",
-    "viimeinen": "Koko nauha",
+    "ledit": "LEDit yksi kerrallaan",
     "resistanssi": "Syöttöjohtojen resistanssi",
     "valoanturi": "Valoanturi (A0)",
     "pir": "PIR-anturi (D2)",

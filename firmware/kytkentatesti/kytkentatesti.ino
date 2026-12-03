@@ -16,8 +16,8 @@
  *   jannite      nauhan syöttöjännite (INA219 VIN-) on 4,5–5,5 V
  *   vakaus       jännite ei katkeile kahden sekunnin aikana (löysä kontakti)
  *   lepovirta    nauha ottaa lepovirtaa, eli +5V ja GND ovat virtapiirissä
- *   data         nauha syttyy datasta: virta kasvaa odotetusti (D6, 330 ohm, DIN)
- *   viimeinen    viimeinen LED syttyy, eli data kulkee koko nauhan läpi
+ *   data         5 ensimmäistä LEDiä syttyvät datasta: virta kasvaa odotetusti (D6, 330 ohm, DIN)
+ *   ledit        jokainen LED syttyy yksin: löytää kohdan, jossa data katkeaa
  *   resistanssi  syöttöjohtojen ja liitosten resistanssi kuormalla
  *   valoanturi   A0 ei kellu, ja anturi näkee nauhan valon
  *   pir          PIR reagoi liikkeeseen (vaatii käden heilutuksen)
@@ -33,8 +33,9 @@
 
 #define NUM_LEDS        39      // sama kuin luxlampussa
 #define INA_ADDR        0x40
-#define TEST_LEVEL      20      // valkoisen taso (0–255) datatestissä: noin 180 mA
-#define MA_PER_CHANNEL  20      // arvio: värikanava täydellä tasolla
+#define DATA_LEDS       5       // datatestissä näin monta ensimmäistä LEDiä täysin valkoisena
+#define LIGHT_LEVEL     60      // valkoisen taso (0–255) valoanturin testissä
+#define MA_PER_LED      55      // yhden LEDin virta täysin valkoisena (mitattu 50–64 mA, 5,1 V)
 #define PIR_WAIT_MS     20000UL // kuinka kauan PIR-testi odottaa liikettä
 
 // Arduino IDE kirjoittaa funktioiden esittelyt ensimmäisen funktion eteen, joten
@@ -253,11 +254,21 @@ static bool test_idle_current(void) {
     return ok;
 }
 
-static Power lit;    // nauha valaistuna tasolla TEST_LEVEL
+static Power lit;    // DATA_LEDS ensimmäistä LEDiä täysin valkoisina
+
+/* Ensimmäiset DATA_LEDS LEDiä täyteen valkoiseen. Täydellä tasolla LEDit eivät
+   välky omalla PWM:llään, joten INA219:n yksittäiset näytteet osuvat oikein.
+   Himmeällä tasolla (esim. 20/255) näytteet osuvat PWM-pulssien väliin, ja
+   mitattu virta jäi testissä noin puoleen todellisesta. */
+static void strip_first(uint8_t n) {
+    memset(leds, 0, sizeof leds);
+    memset(leds, 255, 3 * n);
+    ws_show();
+}
 
 static bool test_data(bool in_circuit) {
-    float expected = (float)NUM_LEDS * 3 * MA_PER_CHANNEL * TEST_LEVEL / 255;
-    strip_all(TEST_LEVEL);
+    float expected = (float)DATA_LEDS * MA_PER_LED;
+    strip_first(DATA_LEDS);
     delay(150);
     if (!in_circuit) {
         delay(1500);
@@ -280,24 +291,56 @@ static bool test_data(bool in_circuit) {
         PF(": nauha ei syty. Tarkista DIN -> 330 ohm -> D6, että johto on nauhan sisääntulopäässä "
            "(nuolet osoittavat poispäin) ja että nauhan GND on yhteinen Arduinon kanssa");
     else if (delta < 0.6 * expected)
-        PF(": vain osa LEDeistä näyttää syttyvän tai jännite notkahtaa kuormalla");
+        PF(": osa ensimmäisistä LEDeistä ei syty, tai jännite notkahtaa kuormalla");
     END();
     return ok;
 }
 
-static void test_last_led(bool data_ok) {
-    if (!data_ok) { SKIP("viimeinen"); PF("datatesti ei mennyt läpi"); END(); return; }
-    strip_one(NUM_LEDS - 1, 255);
-    delay(150);
-    Power p = measure();
+/* Sytyttää LEDit yksi kerrallaan täyteen valkoiseen ja mittaa, kasvaako virta.
+   Näin löytyy kohta, jossa data katkeaa (rikkinäinen LED, juotos tai katkennut nauha),
+   tai yksittäinen LED, joka ei syty mutta välittää datan eteenpäin. */
+static void test_leds(bool data_ok) {
+    if (!data_ok) { SKIP("ledit"); PF("datatesti ei mennyt läpi"); END(); return; }
+    uint8_t lit_mask[(NUM_LEDS + 7) / 8] = {0};
+    uint8_t n_lit = 0;
+    int16_t last_lit = -1;
+    float min_delta = 1e9, max_delta = 0;
+    PF("INFO,Virran kasvu (mA), kun vain LED n palaa valkoisena:");
+    for (uint8_t i = 0; i < NUM_LEDS; i++) {
+        strip_one(i, 255);
+        delay(30);
+        float ma = 0;
+        for (uint8_t s = 0; s < 6; s++) { ma += ina219.getCurrent_mA(); delay(5); }
+        float delta = ma / 6 - idle.ma;
+        P(' '); P(i + 1); P(':'); P(delta, 0);
+        if (delta > 15) {
+            lit_mask[i / 8] |= 1 << (i % 8);
+            n_lit++;
+            last_lit = i;
+            if (delta < min_delta) min_delta = delta;
+            if (delta > max_delta) max_delta = delta;
+        }
+    }
     strip_all(0);
-    float delta = p.ma - idle.ma;
-    if (delta < 20) {
-        FAIL("viimeinen"); PF("LED "); P(NUM_LEDS); PF(" ei syty (virta +"); P(delta, 0);
-        PF(" mA): data katkeaa ennen nauhan loppua. Onko jokin LED rikki, tai onko NUM_LEDS suurempi kuin nauhan LEDien määrä?");
+    END();
+    if (n_lit == NUM_LEDS) {
+        OK("ledit"); PF("kaikki "); P(NUM_LEDS); PF(" LEDiä syttyvät (yksi LED valkoisena +");
+        P(min_delta, 0); P('-'); P(max_delta, 0); PF(" mA): data kulkee koko nauhan läpi");
+    } else if (n_lit == last_lit + 1) {
+        FAIL("ledit");
+        if (n_lit == 0) PF("yksikään LED ei syty yksin");
+        else {
+            PF("LEDit 1–"); P(n_lit); PF(" ottavat virtaa INA219:n kautta, LEDit "); P(n_lit + 1);
+            PF("–"); P(NUM_LEDS); PF(" eivät. Laske nauhan LEDit: jos niitä on "); P(n_lit);
+            PF(", aseta NUM_LEDS = "); P(n_lit); PF(". Jos LEDit "); P(n_lit + 1);
+            PF("– palavat silti, ne saavat virtansa INA219:n ohi (esim. toinen +5V-johto nauhan "
+               "loppupäässä), eikä INA219 mittaa koko nauhan tehoa. Muuten data katkeaa LEDin "); P(n_lit + 1);
+            PF(" kohdalla (rikkinäinen LED, juotos tai taittunut nauha)");
+        }
     } else {
-        OK("viimeinen"); PF("LED "); P(NUM_LEDS); PF(" syttyy (virta +"); P(delta, 0);
-        PF(" mA): data kulkee koko nauhan läpi");
+        WARN("ledit"); PF("nämä LEDit eivät syty, mutta data kulkee niiden ohi (LED rikki):");
+        for (uint8_t i = 0; i < NUM_LEDS; i++)
+            if (!(lit_mask[i / 8] & (1 << (i % 8)))) { P(' '); P(i + 1); }
     }
     END();
 }
@@ -352,7 +395,7 @@ static void test_light(bool data_ok) {
         END();
         return;
     }
-    strip_all(TEST_LEVEL * 3);
+    strip_all(LIGHT_LEVEL);
     delay(200);
     uint16_t bright = read_light();
     strip_all(0);
@@ -401,7 +444,7 @@ static void run_tests(void) {
     else if (ina_ok) { SKIP("lepovirta"); PF("nauhalla ei ole jännitettä"); END(); }
     else { SKIP("lepovirta"); PF("INA219 ei vastaa"); END(); }
     bool data_ok = test_data(in_circuit);
-    test_last_led(data_ok);
+    test_leds(data_ok);
     test_resistance(data_ok);
     test_light(data_ok);
     test_pir();
