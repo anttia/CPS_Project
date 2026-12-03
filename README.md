@@ -55,7 +55,7 @@ After rewiring, run `python kytkentatesti.py` (Windows and Linux; needs pyserial
 | LEDs one by one | each LED lights up on its own (current rises) | the LED where the data stops: broken LED, solder joint or cracked strip; `NUM_LEDS` too large |
 | Supply resistance | voltage drop per ampere under load | thin jumpers or breadboard rails between the supply and the strip |
 | Light sensor (A0) | A0 is not floating, and the reading rises when the strip lights up | SIG not on A0, sensor not facing the strip |
-| PIR (D2) | a rising edge on D2 within 20 s | SIG not on D2, PIR still warming up |
+| PIR (D2) | D2 goes high within 30 s (also counts if it is already high because someone is in front of the sensor) | SIG not on D2, PIR still warming up |
 
 A test whose prerequisite failed is skipped (OHI), so fix the first fault first. `--port`, `--ei-latausta` (test sketch already on the board) and `--jata-testi` (do not restore the lamp firmware) are optional.
 

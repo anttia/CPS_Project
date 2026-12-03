@@ -30,7 +30,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 FQBN = "arduino:avr:uno"
 BAUD = 9600
 CONTROL_PORT = 47219      # dashboardin pysäytysportti (dashboard.py: CONTROL_PORT)
-RESULT_TIMEOUT_S = 90     # koko testin enimmäiskesto (PIR-testi odottaa 20 s)
+RESULT_TIMEOUT_S = 120    # koko testin enimmäiskesto (PIR-testi odottaa 30 s)
 
 NAMES = {
     "i2c": "I2C-väylä ja INA219",
@@ -163,7 +163,7 @@ def run_test(port):
             if kind == "INFO":
                 print(rest)
             elif kind == "KYSY" and rest.startswith("pir"):
-                seconds = rest.split(",")[1] if "," in rest else "20"
+                seconds = rest.split(",")[1] if "," in rest else "30"
                 print(color(f"\n>>> Heiluta kättä PIR-anturin edessä ({seconds} s) <<<\n", "VAROITUS"))
             elif kind == "TULOS":
                 test, state, text = (rest.split(",", 2) + ["", ""])[:3]
