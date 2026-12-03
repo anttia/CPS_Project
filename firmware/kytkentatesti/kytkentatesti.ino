@@ -145,8 +145,11 @@ static void test_i2c(void) {
     bool sda = PINC & (1 << PC4), scl = PINC & (1 << PC5);
     if (!sda || !scl) {
         FAIL("i2c");
-        if (!sda) PF("SDA (A4)"); else PF("SCL (A5)");
-        PF(" on alhaalla: oikosulku GND:hen tai laite pitää väylää. Tarkista INA219:n SDA/SCL-johdot");
+        if (!sda && !scl) PF("SDA (A4) ja SCL (A5) ovat");
+        else if (!sda) PF("SDA (A4) on");
+        else PF("SCL (A5) on");
+        PF(" alhaalla. Yleisin syy: INA219:ltä puuttuu VCC tai GND, jolloin moduulin ylösvetovastukset "
+           "vetävät linjan alas. Muuten oikosulku GND:hen tai SDA/SCL-johdot väärissä pinneissä");
         END();
         return;
     }
