@@ -23,6 +23,7 @@ Videos (Google Drive):
 | `firmware/luxlamppu/test/` | logic test on a PC in a simulated room |
 | `firmware/valo_liike_usb/` | early test: only reads the PIR and light sensor and sends the values over USB |
 | `firmware/cps_test_led_strip/` | LED strip test: brightness 0–100 % and colour change, data on D6, adjustable current budget |
+| `firmware/kytkentatesti/`, `kytkentatesti.py` | wiring self-test: checks each part one at a time and tells which work and are wired correctly |
 | `dashboard/` | PC dashboard (Python): motion, light level, LED brightness, voltage, current, power and energy; setting of the light target and hold time |
 
 ## Wiring (Arduino Uno R3)
@@ -39,6 +40,24 @@ Videos (Google Drive):
 | INA219 | SDA / SCL | A4 / A5 |
 
 The white wire (NC) of the Grove cables is left unconnected. Set the PIR jumper to the Re_trig position. The GND of all parts is connected together (Arduino, USB breakout, LED strip, INA219), but the VBUS of the USB breakout must not be connected to the Arduino 5V pin.
+
+### Wiring self-test
+
+After rewiring, run `python kytkentatesti.py` (Windows and Linux; needs pyserial and arduino-cli). It closes a running dashboard, uploads the test sketch `firmware/kytkentatesti`, checks the parts one at a time, prints what works and what to check, and then uploads the lamp firmware back and restarts the dashboard. Wave your hand in front of the PIR when the script asks. The output is in Finnish.
+
+| Test | Checks | Typical fault it finds |
+| --- | --- | --- |
+| I2C and INA219 | A4/A5 are not shorted, INA219 answers at 0x40 | SDA/SCL swapped or loose, INA219 without VCC |
+| Strip supply voltage | INA219 VIN− is 4.5–5.5 V with the strip dark | USB breakout unplugged, VBUS → VIN+ missing |
+| Voltage stability | voltage does not drop out during 2 s | loose wire or breadboard contact on the supply side |
+| Strip in circuit | the dark strip draws idle current (about 1 mA per LED) | strip GND or +5V not connected, VIN+/VIN− swapped (negative current) |
+| Strip data (D6) | lighting all LEDs raises the current as expected | DIN not on D6, wrong end of the strip, no common GND |
+| LEDs one by one | each LED lights up on its own (current rises) | the LED where the data stops: broken LED, solder joint or cracked strip; `NUM_LEDS` too large |
+| Supply resistance | voltage drop per ampere under load | thin jumpers or breadboard rails between the supply and the strip |
+| Light sensor (A0) | A0 is not floating, and the reading rises when the strip lights up | SIG not on A0, sensor not facing the strip |
+| PIR (D2) | a rising edge on D2 within 20 s | SIG not on D2, PIR still warming up |
+
+A test whose prerequisite failed is skipped (OHI), so fix the first fault first. `--port`, `--ei-latausta` (test sketch already on the board) and `--jata-testi` (do not restore the lamp firmware) are optional.
 
 ## Usage
 
